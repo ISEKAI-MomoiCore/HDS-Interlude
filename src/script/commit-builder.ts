@@ -67,8 +67,27 @@ export function decisionToScriptCommit(input: ScriptFirstDecisionInput): ScriptC
       timedPrivateReply: input.timedPrivateReply && interaction.reply.mode === 'immediate',
     })
   }
+  const replyCanonical = participantId
+    && interaction?.reply.content?.trim()
+    && (interaction.reply.mode === 'immediate' || interaction.reply.mode === 'delayed')
+    ? canonicalBubbleContent(
+        interaction.reply.content,
+        splitBubbles(interaction.reply.content, input.messageSeparator, input.splitReplyMessages),
+        input.messageSeparator,
+        input.splitReplyMessages,
+      )
+    : undefined
   for (const action of input.decision.crossConversationActions ?? []) {
     if (!action.content || (action.mode !== 'immediate' && action.mode !== 'delayed')) continue
+    if (replyCanonical && action.participantId === participantId && action.mode === interaction?.reply.mode) {
+      const actionCanonical = canonicalBubbleContent(
+        action.content,
+        splitBubbles(action.content, input.messageSeparator, input.splitReplyMessages),
+        input.messageSeparator,
+        input.splitReplyMessages,
+      )
+      if (actionCanonical === replyCanonical) continue
+    }
     addMessageEvent(add, {
       participantId: action.participantId,
       endpointId: action.endpointId,
