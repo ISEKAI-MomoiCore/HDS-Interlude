@@ -561,6 +561,16 @@ export function normalizeDecision(raw: NarrativeDecision, from: Date, now: Date,
         })
         continue
       }
+      // Legacy guard ported from normalizeConversationAction: messages to the
+      // current private participant already travel through interaction.reply.
+      // Pushing them into crossConversationActions emits a duplicate
+      // outgoing-message event in the commit that stays pending until the
+      // compensation sweep re-sends it.
+      if (action.target.kind === 'participant' && currentParticipantId && action.target.id === currentParticipantId) {
+        communicationActionRejections ??= []
+        communicationActionRejections.push(`${action.localId}:current-participant-uses-interaction-reply`)
+        continue
+      }
       const content = sanitizeAndClampVisibleContent(action.textQuote, runtime.maxMessageCharacters, runtime.messageSeparator)
       if (!content) continue
       // 与旧格式同一条隐私回声闸（issue #3）：群动作逐字复述本回合私聊回复时丢弃。
@@ -598,7 +608,10 @@ export function normalizeDecision(raw: NarrativeDecision, from: Date, now: Date,
         ...(action.timing === 'fixed-delay' && action.dueAt ? { sendAt: action.dueAt } : {}),
       })
     }
-    if (unified.rejected.length) communicationActionRejections = unified.rejected.map(item => `${item.id ?? '(no id)'}:${item.reason}`)
+    if (unified.rejected.length) {
+      communicationActionRejections ??= []
+      communicationActionRejections.push(...unified.rejected.map(item => `${item.id ?? '(no id)'}:${item.reason}`))
+    }
   }
   const statePatch = isRecord(raw?.statePatch) ? pickParticipantStatePatch(raw.statePatch) : undefined
   const continuity = refreshContinuity ? normalizeContinuitySnapshot(raw?.continuity) : undefined
